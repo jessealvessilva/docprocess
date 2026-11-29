@@ -185,7 +185,8 @@ function renderResultadoImportacao() {
     ? `
       <div class="alert alert-success mt-3 mb-3">
         <div class="fw-semibold"><i class="bi bi-check-circle me-1"></i> Pedido gerado!</div>
-        <div>Número: <strong>${escapeHtml(imp.pedidoGerado.id)}</strong></div>
+        <div>Número do pedido: <strong>${escapeHtml(imp.pedidoGerado.id)}</strong></div>
+        <div>${escapeHtml(imp.pedidoGerado.mensagem)}</div>
         <div class="small">Pedido confirmado pelo serviço.</div>
       </div>
     `
@@ -438,11 +439,17 @@ async function gerarPedido() {
       return;
     }
     const dados = await resposta.json();
-    // Contrato provisório: confirmar com o Controller antes de publicar.
-    if (!resposta.ok || dados.sucesso !== true || typeof dados.numero !== 'string' || !dados.numero.trim()) {
+    // Contrato de resposta do Controller Protheus.
+    if (!resposta.ok || dados?.success !== true ||
+        typeof dados.numero !== 'string' || !dados.numero.trim()) {
       throw new Error('Resposta sem confirmação válida do pedido (HTTP ' + resposta.status + ').');
     }
-    imp.pedidoGerado = { id: dados.numero.trim(), itens: imp.itens.length };
+    imp.pedidoGerado = {
+      id: dados.numero.trim(),
+      mensagem: typeof dados.message === 'string' && dados.message.trim()
+        ? dados.message : 'Pedido incluído com sucesso.',
+      itens: imp.itens.length
+    };
   } catch (erro) {
     // Não repetir automaticamente: o ERP pode ter gravado antes da falha.
     imp.envioIncerto = true;
