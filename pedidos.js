@@ -1,4 +1,6 @@
 // Importação de pedidos: página independente.
+const VERSAO_PEDIDOS = "20261210-03";
+console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
 const LOGOUT_ENDPOINT = '/api/b2b/auth/logout';
@@ -166,33 +168,25 @@ function interpretarLinhasPlanilha(linhas) {
   }
   return {itens:Array.from(itensMap.values()),erros};
 }
-// Compatibilidade com os contratos anteriores do Controller.
-// HTTP 201 indica criação; nunca inventar número nem reenviar automaticamente.
+// Contrato confirmado do Controller: { success: true, message: "...", numero: "..." }.
 function interpretarRetornoPedido(status, ok, dados) {
-  if (!ok) throw new Error('Resposta sem confirmação válida do pedido (HTTP '+status+').');
-  const objeto = dados && typeof dados === 'object' && !Array.isArray(dados) ? dados : {};
-  if (objeto.sucesso === false || objeto.success === false) {
-    throw new Error('O serviço retornou uma indicação de falha (HTTP '+status+').');
+  if (!ok) throw new Error('Falha HTTP '+status+' na inclusão do pedido.');
+  if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+    throw new Error('O serviço retornou um JSON inesperado (HTTP '+status+').');
   }
-  const sucessoExplicito = objeto.sucesso === true || objeto.success === true;
-  const candidatos = [objeto.numero, objeto.pedido, objeto.numeroPedido, objeto.numeroPedidoVenda]
-    .map(valor => typeof valor === 'string' ? valor.trim() :
-      Number.isSafeInteger(valor) && valor >= 0 ? String(valor) : '')
-    .filter(Boolean);
-  const numeros = [...new Set(candidatos)];
-  if (numeros.length > 1) throw new Error('O serviço retornou números de pedido divergentes (HTTP '+status+').');
-  const numero = numeros[0] || null;
-  // Para outros códigos 2xx, exigir confirmação explícita e número válido.
-  if (status !== 201 && !(sucessoExplicito && numero)) {
-    throw new Error('Resposta sem confirmação válida do pedido (HTTP '+status+').');
+  if (dados.success !== true) {
+    throw new Error('O retorno não contém success: true (HTTP '+status+').');
   }
-  return { id: numero };
+  const numero = typeof dados.numero === 'string' ? dados.numero.trim() : '';
+  const mensagem = typeof dados.message === 'string' && dados.message.trim()
+    ? dados.message.trim() : 'Seu pedido de venda foi confirmado pelo serviço.';
+  return { id: numero || null, mensagem };
 }
 function mostrarResultadoPedido() {
   const imp = estado.importacao;
   if (imp.pedidoGerado) {
-    if (imp.pedidoGerado.id) return PortalModal.abrir({tipo:'sucesso',titulo:'Pedido gerado com sucesso',texto:'Seu pedido de venda foi confirmado pelo serviço.',numero:imp.pedidoGerado.id});
-    return PortalModal.abrir({tipo:'aviso',titulo:'Pedido criado — número indisponível',texto:'O serviço informou a criação do pedido (HTTP 201), mas não retornou um número reconhecido. Consulte o pedido no Protheus. Não envie a mesma planilha novamente.'});
+    if (imp.pedidoGerado.id) return PortalModal.abrir({tipo:'sucesso',titulo:'Pedido gerado com sucesso',texto:imp.pedidoGerado.mensagem || 'Seu pedido de venda foi confirmado pelo serviço.',numero:imp.pedidoGerado.id});
+    return PortalModal.abrir({tipo:'aviso',titulo:'Pedido criado — número indisponível',texto:'O serviço confirmou a inclusão, mas não retornou um número válido. Consulte o pedido no Protheus. Não envie a mesma planilha novamente.'});
   }
   return PortalModal.abrir({tipo:'aviso',titulo:'Resultado do pedido não confirmado',texto:imp.erroEnvio || 'Verifique no Protheus antes de enviar novamente.'});
 }
@@ -218,14 +212,11 @@ async function gerarPedido() {
       sessionStorage.removeItem(CHAVE_CLIENTE);
       throw new Error('Sessão não autorizada. Entre novamente.');
     }
-    let dados = null;
+    let dados;
     try { dados = await resposta.json(); }
-    catch (erro) {
-      // Um HTTP 201 sem JSON legível ainda informa criação, mas não o número.
-      if (resposta.status !== 201) throw erro;
-    }
+    catch (_) { throw new Error('O serviço não retornou um JSON legível (HTTP '+resposta.status+').'); }
     const resultado = interpretarRetornoPedido(resposta.status, resposta.ok, dados);
-    imp.pedidoGerado={id:resultado.id,itens:imp.itens.length};
+    imp.pedidoGerado={id:resultado.id,mensagem:resultado.mensagem,itens:imp.itens.length};
   } catch (erro) {
     // Nunca repetir automaticamente: o ERP pode ter gravado antes da falha.
     imp.envioIncerto=true;
