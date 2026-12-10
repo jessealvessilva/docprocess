@@ -1,5 +1,5 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261210-03";
+const VERSAO_PEDIDOS = "20261210-05";
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
@@ -227,6 +227,12 @@ async function gerarPedido() {
     render();
   }
   await mostrarResultadoPedido();
+  // A modal resolve somente após hidden.bs.modal (OK, X, Esc ou clique externo).
+  // Limpar apenas a importação confirmada com número de pedido válido.
+  // Em caso de resultado incerto ou número indisponível, preservar a conferência.
+  if (imp.pedidoGerado?.id && estado.importacao === imp) {
+    await limparImportacao();
+  }
   if (sessaoInvalida) window.location.replace('index.html');
 }
 async function sair() {
