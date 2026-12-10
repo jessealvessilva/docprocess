@@ -1,1 +1,16 @@
-
+body { background: linear-gradient(135deg,#f5f7fa 0%,#e4ecf7 100%); min-height:100vh; color:#24364d; }
+.card-consulta { border:0; border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.08); }
+.portal-logo { width:82px; height:auto; flex-shrink:0; display:block; border-radius:10px; }
+.portal-header { min-width:0; }
+.portal-header small { overflow-wrap:anywhere; }
+.tabela-itens-scroll { max-height:320px; overflow-y:auto; overscroll-behavior:contain; border:1px solid #dee2e6; border-radius:8px; }
+.tabela-itens-scroll thead th { position:sticky; top:0; z-index:1; background:#f8f9fa; }
+.btn-primary { --bs-btn-bg:#063778; --bs-btn-border-color:#063778; --bs-btn-hover-bg:#052c61; --bs-btn-hover-border-color:#052c61; --bs-btn-active-bg:#052c61; --bs-btn-active-border-color:#052c61; --bs-btn-disabled-bg:#063778; --bs-btn-disabled-border-color:#063778; }
+.portal-progress { height:9px; background:#dce7f4; }
+.portal-progress .progress-bar { width:100%; background-color:#087f9a; }
+.modal-content { border:0; border-radius:16px; box-shadow:0 12px 40px #172e4d26; }
+.result-icon { font-size:2rem; line-height:1; }
+.result-message { white-space:pre-wrap; overflow-wrap:anywhere; }
+.result-number { font-size:1.75rem; font-weight:700; color:#063778; overflow-wrap:anywhere; }
+@media(max-width:575.98px) { .portal-logo{width:65px} .portal-actions{width:100%} .portal-actions .btn{flex:1 1 auto} .card-consulta .card-body{padding:1rem!important} }
+@media(prefers-reduced-motion:reduce) { .progress-bar-animated{animation:none} }
