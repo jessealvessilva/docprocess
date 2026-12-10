@@ -4,66 +4,46 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Acesso do Cliente</title>
-
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-
-  <style>
-    body {
-      background: linear-gradient(135deg, #f5f7fa 0%, #e4ecf7 100%);
-      min-height: 100vh;
-    }
-
-    .card-consulta {
-      border: none;
-      border-radius: 14px;
-      box-shadow: 0 8px 28px rgba(0,0,0,.08);
-    }
-
-    .header-logo {
-      width: 46px;
-      height: 46px;
-      background: #0d6efd;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-weight: 700;
-      font-size: 20px;
-      flex-shrink: 0;
-    }
-
-    .pedido-item {
-      cursor: pointer;
-      transition: background .15s;
-    }
-
-    .pedido-item:hover {
-      background: #f8f9fa;
-    }
-  </style>
+  <link href="css/portal.css" rel="stylesheet">
 </head>
 <body data-pagina="login">
-
-  <div class="container py-4 py-md-5" style="max-width: 680px">
-
-    <div class="d-flex align-items-center gap-3 mb-4">
-      <div class="header-logo">P</div>
-      <div>
+  <main class="container py-4 py-md-5" style="max-width:680px">
+    <header class="d-flex align-items-center gap-3 mb-4">
+      <img class="portal-logo" src="img/logo-central.png" alt="Central Oftálmica" width="292" height="276">
+      <div class="portal-header">
         <h4 class="mb-0 fw-bold">Acesso do Cliente</h4>
         <small class="text-muted" id="subtitulo">Informe seu usuário e senha para entrar</small>
       </div>
-    </div>
-
+    </header>
     <div id="app"></div>
-
-    <p class="text-center text-muted small mt-4 mb-0">
-      Em caso de dúvidas, entre em contato com o suporte.
-    </p>
+    <p class="text-center text-muted small mt-4 mb-0">Em caso de dúvidas, entre em contato com o suporte.</p>
+  </main>
+  <div class="modal fade" id="portalModal" tabindex="-1" aria-labelledby="portalModalTitulo" aria-describedby="portalModalMensagem" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header border-0 pb-0">
+          <h2 class="modal-title fs-5" id="portalModalTitulo"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body text-center py-4">
+          <i id="portalModalIcone" class="result-icon" aria-hidden="true"></i>
+          <p id="portalModalMensagem" class="result-message mt-3 mb-0"></p>
+          <div id="portalModalNumeroBox" class="mt-3" hidden>
+            <div class="text-muted small">Número do pedido de venda</div>
+            <div id="portalModalNumero" class="result-number"></div>
+          </div>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" id="portalModalCancelar" class="btn btn-outline-secondary" data-bs-dismiss="modal" hidden>Cancelar</button>
+          <button type="button" id="portalModalOk" class="btn btn-primary">OK</button>
+        </div>
+      </div>
+    </div>
   </div>
-
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/modal.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
