@@ -1,4 +1,6 @@
 // Importação de pedidos: página independente.
+const VERSAO_PEDIDOS = "20261210-03";
+console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
 const LOGOUT_ENDPOINT = '/api/b2b/auth/logout';
@@ -166,9 +168,27 @@ function interpretarLinhasPlanilha(linhas) {
   }
   return {itens:Array.from(itensMap.values()),erros};
 }
+// Contrato confirmado do Controller: { success: true, message: "...", numero: "..." }.
+function interpretarRetornoPedido(status, ok, dados) {
+  if (!ok) throw new Error('Falha HTTP '+status+' na inclusão do pedido.');
+  if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+    throw new Error('O serviço retornou um JSON inesperado (HTTP '+status+').');
+  }
+  if (dados.success !== true) {
+    throw new Error('O retorno não contém success: true (HTTP '+status+').');
+  }
+  const numero = typeof dados.numero === 'string' ? dados.numero.trim() : '';
+  const mensagem = typeof dados.message === 'string' && dados.message.trim()
+    ? dados.message.trim() : 'Seu pedido de venda foi confirmado pelo serviço.';
+  return { id: numero || null, mensagem };
+}
 function mostrarResultadoPedido() {
   const imp = estado.importacao;
-  return PortalModal.abrir(imp.pedidoGerado ? {tipo:'sucesso',titulo:'Pedido gerado com sucesso',texto:'Seu pedido de venda foi confirmado pelo serviço.',numero:imp.pedidoGerado.id} : {tipo:'aviso',titulo:'Resultado do pedido não confirmado',texto:imp.erroEnvio || 'Verifique no Protheus antes de enviar novamente.'});
+  if (imp.pedidoGerado) {
+    if (imp.pedidoGerado.id) return PortalModal.abrir({tipo:'sucesso',titulo:'Pedido gerado com sucesso',texto:imp.pedidoGerado.mensagem || 'Seu pedido de venda foi confirmado pelo serviço.',numero:imp.pedidoGerado.id});
+    return PortalModal.abrir({tipo:'aviso',titulo:'Pedido criado — número indisponível',texto:'O serviço confirmou a inclusão, mas não retornou um número válido. Consulte o pedido no Protheus. Não envie a mesma planilha novamente.'});
+  }
+  return PortalModal.abrir({tipo:'aviso',titulo:'Resultado do pedido não confirmado',texto:imp.erroEnvio || 'Verifique no Protheus antes de enviar novamente.'});
 }
 async function gerarPedido() {
   const imp=estado.importacao;
@@ -192,10 +212,11 @@ async function gerarPedido() {
       sessionStorage.removeItem(CHAVE_CLIENTE);
       throw new Error('Sessão não autorizada. Entre novamente.');
     }
-    const dados=await resposta.json();
-    // Preserva o contrato do fonte de 29/11. Não confirmar apenas pelo HTTP 200.
-    if (!resposta.ok || dados?.sucesso!==true || typeof dados.numero!=='string' || !dados.numero.trim()) throw new Error('Resposta sem confirmação válida do pedido (HTTP '+resposta.status+').');
-    imp.pedidoGerado={id:dados.numero.trim(),itens:imp.itens.length};
+    let dados;
+    try { dados = await resposta.json(); }
+    catch (_) { throw new Error('O serviço não retornou um JSON legível (HTTP '+resposta.status+').'); }
+    const resultado = interpretarRetornoPedido(resposta.status, resposta.ok, dados);
+    imp.pedidoGerado={id:resultado.id,mensagem:resultado.mensagem,itens:imp.itens.length};
   } catch (erro) {
     // Nunca repetir automaticamente: o ERP pode ter gravado antes da falha.
     imp.envioIncerto=true;
