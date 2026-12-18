@@ -1,5 +1,7 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261218-01";
+const VERSAO_PEDIDOS = "20261218-02";
+// Homologacao da importacao: o contrato de envio ainda precisa ser adequado.
+const ENVIO_LAYOUT_HABILITADO = false;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
@@ -21,39 +23,23 @@ const ocupado = () => enviandoPedido || lendoPlanilha || saindo || confirmando;
 function escapeHtml(valor) {
   return String(valor ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
 }
-function normalizarCabecalho(valor) {
-  return String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-}
 function formatarQuantidade(valor) { return new Intl.NumberFormat('pt-BR',{maximumFractionDigits:4}).format(valor); }
-function converterQuantidade(valor) {
-  if (typeof valor === 'number') return Number.isFinite(valor) && valor > 0 ? valor : null;
-  let texto = String(valor ?? '').trim();
-  if (!texto) return null;
-  texto = texto.replace(/\s/g,'');
-  const temVirgula = texto.includes(','), temPonto = texto.includes('.');
-  if (temVirgula && temPonto) {
-    if (texto.lastIndexOf(',') > texto.lastIndexOf('.')) texto = texto.replace(/\./g,'').replace(',','.');
-    else texto = texto.replace(/,/g,'');
-  } else if (temVirgula) texto = texto.replace(',','.');
-  const numero = Number(texto);
-  return Number.isFinite(numero) && numero > 0 ? numero : null;
-}
 function render() {
   const app = document.getElementById('app');
   const subtitulo = document.getElementById('subtitulo');
-  if (subtitulo) subtitulo.textContent = estado.cliente?.name ? `Importação de pedido — ${estado.cliente.name}` : 'Importe uma planilha Excel com SKU e Quantidade';
+  if (subtitulo) subtitulo.textContent = estado.cliente?.name ? `Importação de pedido — ${estado.cliente.name}` : 'Importe uma planilha conforme o layout do cliente';
   app.innerHTML = telaImportacao();
   bindTelaImportacao();
 }
 function telaImportacao() {
   const imp = estado.importacao;
   const bloqueado = ocupado() ? 'disabled' : '';
-  const podeGerar = imp.processada && imp.itens.length > 0 && !imp.erros.length && !imp.pedidoGerado && !imp.envioIncerto && !ocupado();
+  const podeGerar = ENVIO_LAYOUT_HABILITADO && imp.processada && imp.itens.length > 0 && !imp.erros.length && !imp.pedidoGerado && !imp.envioIncerto && !ocupado();
   const progresso = enviandoPedido ? 'Gerando pedido de venda no Protheus. Aguarde a confirmação.' : lendoPlanilha ? 'Lendo e validando a planilha...' : saindo ? 'Encerrando a sessão...' : '';
   return `
     <div class="card card-consulta mb-3"><div class="card-body p-4" aria-busy="${!!progresso}">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
-        <div><h5 class="mb-1 fw-bold">Importar pedido</h5><div class="text-muted small">Selecione uma planilha com SKU e Quantidade.</div></div>
+        <div><h5 class="mb-1 fw-bold">Importar pedido</h5><div class="text-muted small">Selecione uma planilha conforme o layout do cliente.</div></div>
         <div class="portal-actions d-flex align-items-center flex-wrap gap-2">
           ${imp.arquivo ? `<button class="btn btn-outline-primary" id="btnNovaPlanilha" ${bloqueado}><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> Selecionar outra planilha</button>` : ''}
           <button class="btn btn-success" id="btnGerarPedido" ${podeGerar ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> ${imp.pedidoGerado ? 'Pedido gerado' : enviandoPedido ? 'Enviando...' : 'Gerar pedido'}</button>
@@ -61,7 +47,8 @@ function telaImportacao() {
         </div>
       </div>
       ${progresso ? `<div class="border rounded-3 p-3 mb-3" role="status" aria-live="polite"><div class="small fw-semibold mb-2">${progresso}</div><div class="progress portal-progress" role="progressbar" aria-label="Processamento em andamento"><div class="progress-bar progress-bar-striped progress-bar-animated"></div></div></div>` : ''}
-      <div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado</div><div>SKU | Quantidade</div><div class="text-muted">Exemplo: PROD001 | 10</div><div class="text-muted mt-1">Se um SKU aparecer mais de uma vez, as quantidades serão somadas.</div></div>
+      ${layoutCliente === '1' ? `<div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado — Padrão</div><div>EAN | QTD | OLHO | PACIENTE | REFERENCIA</div><div class="text-muted">EAN e QTD são obrigatórios. A consolidação considera EAN, OLHO, PACIENTE e REFERENCIA.</div></div>` : `<div class="alert alert-warning small">Layout ${layoutCliente ? escapeHtml(layoutCliente) : 'não informado'} ainda não disponível para importação.</div>`}
+      ${!ENVIO_LAYOUT_HABILITADO ? '<div class="alert alert-info small">Homologação da importação: a geração de pedidos está indisponível até a adequação do back-end.</div>' : ''}
       <div class="mb-3">
         <label for="arquivoPlanilha" class="form-label fw-semibold">Arquivo da planilha</label>
         <input class="form-control" type="file" id="arquivoPlanilha" accept=".xlsx,.xls,.csv" ${bloqueado}>
@@ -73,8 +60,8 @@ function telaImportacao() {
 }
 function renderResultadoImportacao() {
   const imp = estado.importacao;
-  const resumo = `<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">SKUs após consolidação</div><div class="fs-4 fw-bold">${imp.itens.length}</div></div></div><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Inconsistências</div><div class="fs-4 fw-bold ${imp.erros.length ? 'text-danger' : 'text-success'}">${imp.erros.length}</div>${imp.erros.length ? `<button class="btn btn-sm btn-outline-danger mt-2" id="btnDetalhes" ${ocupado()?'disabled':''}>Ver detalhes</button>` : ''}</div></div></div>`;
-  const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>SKU</th><th class="text-end">Quantidade total</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.sku)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const resumo = `<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Itens após consolidação</div><div class="fs-4 fw-bold">${imp.itens.length}</div></div></div><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Inconsistências</div><div class="fs-4 fw-bold ${imp.erros.length ? 'text-danger' : 'text-success'}">${imp.erros.length}</div>${imp.erros.length ? `<button class="btn btn-sm btn-outline-danger mt-2" id="btnDetalhes" ${ocupado()?'disabled':''}>Ver detalhes</button>` : ''}</div></div></div>`;
+  const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>EAN</th><th class="text-end">QTD</th><th>OLHO</th><th>PACIENTE</th><th>REFERENCIA</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.ean)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td><td>${escapeHtml(item.olho)}</td><td>${escapeHtml(item.paciente)}</td><td>${escapeHtml(item.referencia)}</td></tr>`).join('')}</tbody></table></div>` : '';
   // Resultados em modal; acesso posterior aos detalhes, sem repetir alertas na página.
   const detalhes = imp.pedidoGerado || imp.envioIncerto ? `<button class="btn btn-sm btn-outline-secondary" id="btnResultado" ${ocupado()?'disabled':''}>Consultar resultado do envio</button>` : '';
   return resumo + tabela + detalhes;
@@ -120,7 +107,7 @@ async function limparImportacao() {
 function mostrarResultadoImportacao() {
   const imp = estado.importacao;
   const erros = imp.erros;
-  return PortalModal.abrir(erros.length ? {tipo:'erro',titulo:'Inconsistências na planilha',texto:erros.join('\n')} : {tipo:'sucesso',titulo:'Planilha importada',texto:`Planilha lida sem inconsistências. ${imp.itens.length} SKU(s) após consolidação.`});
+  return PortalModal.abrir(erros.length ? {tipo:'erro',titulo:'Inconsistências na planilha',texto:erros.join('\n')} : {tipo:'sucesso',titulo:'Planilha importada',texto:`Planilha lida sem inconsistências. ${imp.itens.length} item(ns) após consolidação.`});
 }
 async function processarPlanilha(arquivo) {
   if (ocupado()) return;
@@ -129,18 +116,9 @@ async function processarPlanilha(arquivo) {
   estado.importacao = {...novaImportacao(),arquivo:arquivo.name};
   render();
   try {
-    const maxBytes = 10 * 1024 * 1024;
-    if (arquivo.size > maxBytes) throw new Error('O arquivo ultrapassa o limite de 10 MB.');
-    const extensao = arquivo.name.split('.').pop().toLowerCase();
-    if (!['xlsx','xls','csv'].includes(extensao)) throw new Error('Formato de arquivo não suportado. Selecione XLSX, XLS ou CSV.');
-    if (typeof XLSX === 'undefined') throw new Error('Não foi possível carregar a biblioteca de leitura de planilhas. Atualize a página e tente novamente.');
-    const buffer = await arquivo.arrayBuffer();
-    if (versaoAtual !== versaoImportacao) return;
-    const workbook = XLSX.read(buffer,{type:'array'});
-    if (!workbook.SheetNames.length) throw new Error('A planilha não possui nenhuma aba.');
-    const planilha = workbook.Sheets[workbook.SheetNames[0]];
-    const linhas = XLSX.utils.sheet_to_json(planilha,{header:1,defval:'',raw:false,blankrows:false});
-    const resultado = interpretarLinhasPlanilha(linhas);
+    if (!layoutCliente) throw new Error('Layout do cliente não informado. Entre novamente ou consulte o suporte.');
+    const { importarPlanilha } = await import('./importador.js');
+    const resultado = await importarPlanilha(arquivo, layoutCliente, globalThis.XLSX);
     if (versaoAtual !== versaoImportacao) return;
     if (!resultado.itens.length && !resultado.erros.length) resultado.erros.push('Nenhum produto válido foi encontrado na planilha.');
     estado.importacao = {...novaImportacao(),arquivo:arquivo.name,itens:resultado.itens,erros:resultado.erros,processada:true};
@@ -152,26 +130,6 @@ async function processarPlanilha(arquivo) {
     render();
   }
   await mostrarResultadoImportacao();
-}
-function interpretarLinhasPlanilha(linhas) {
-  const erros = [], itensMap = new Map();
-  if (!linhas.length) return {itens:[],erros:['A planilha está vazia.']};
-  const cabecalho = linhas[0].map(normalizarCabecalho);
-  const colunasPreenchidas = cabecalho.map((nome,indice)=>({nome,indice})).filter(coluna=>coluna.nome !== '');
-  if (colunasPreenchidas.length !== 2) return {itens:[],erros:['A planilha deve possuir exatamente duas colunas preenchidas: SKU e Quantidade.']};
-  const indiceSku = cabecalho.indexOf('sku'), indiceQuantidade = cabecalho.indexOf('quantidade');
-  if (indiceSku === -1 || indiceQuantidade === -1 || indiceSku === indiceQuantidade) return {itens:[],erros:['Cabeçalho inválido. Utilize exatamente as colunas "SKU" e "Quantidade".']};
-  for (let i=1;i<linhas.length;i++) {
-    const linha=linhas[i], skuOriginal=linha[indiceSku], quantidadeOriginal=linha[indiceQuantidade];
-    if (String(skuOriginal ?? '').trim()==='' && String(quantidadeOriginal ?? '').trim()==='') continue;
-    const sku=String(skuOriginal ?? '').trim(), quantidade=converterQuantidade(quantidadeOriginal), numeroLinha=i+1;
-    if (!sku) { erros.push(`Linha ${numeroLinha}: SKU não informado.`); continue; }
-    if (quantidade===null) { erros.push(`Linha ${numeroLinha}: quantidade inválida para o SKU "${sku}". Informe um número maior que zero.`); continue; }
-    const skuChave=sku.toUpperCase();
-    if (itensMap.has(skuChave)) itensMap.get(skuChave).quantidade += quantidade;
-    else itensMap.set(skuChave,{sku,quantidade});
-  }
-  return {itens:Array.from(itensMap.values()),erros};
 }
 // Contrato confirmado do Controller: { success: true, message: "...", numero: "..." }.
 function interpretarRetornoPedido(status, ok, dados) {
@@ -196,6 +154,8 @@ function mostrarResultadoPedido() {
   return PortalModal.abrir({tipo:'aviso',titulo:'Resultado do pedido não confirmado',texto:imp.erroEnvio || 'Verifique no Protheus antes de enviar novamente.'});
 }
 async function gerarPedido() {
+  if (!ENVIO_LAYOUT_HABILITADO) return;
+  // Fluxo legado preservado; o payload precisa ser adequado antes de habilitar o envio.
   const imp=estado.importacao;
   if (ocupado() || imp.envioIncerto || imp.pedidoGerado || !imp.processada || !imp.itens.length || imp.erros.length) return;
   if (!imp.itens.every(item=>item.sku && Number.isFinite(item.quantidade) && item.quantidade>0)) {
