@@ -1,5 +1,5 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261210-05";
+const VERSAO_PEDIDOS = "20261218-01";
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
@@ -10,6 +10,11 @@ let versaoImportacao = 0;
 const novaImportacao = () => ({ arquivo:null, itens:[], erros:[], processada:false, pedidoGerado:null, envioIncerto:false });
 const estado = { cliente:null, importacao:novaImportacao() };
 try { estado.cliente = JSON.parse(sessionStorage.getItem(CHAVE_CLIENTE) || 'null'); } catch (_) {}
+// Layout local: orienta a importacao, mas nao autoriza operacoes no back-end.
+const layoutCliente = typeof estado.cliente?.layout === 'string' && estado.cliente.layout.trim()
+  ? estado.cliente.layout.trim()
+  : null;
+if (estado.cliente) console.info('[LAYOUT] Modelo do cliente:', layoutCliente);
 // Apenas navegação: autorização real no Worker/Protheus.
 if (!estado.cliente) window.location.replace('index.html');
 const ocupado = () => enviandoPedido || lendoPlanilha || saindo || confirmando;
