@@ -1,5 +1,5 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261218-02";
+const VERSAO_PEDIDOS = "20261218-04";
 // Homologacao da importacao: o contrato de envio ainda precisa ser adequado.
 const ENVIO_LAYOUT_HABILITADO = false;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
@@ -47,7 +47,7 @@ function telaImportacao() {
         </div>
       </div>
       ${progresso ? `<div class="border rounded-3 p-3 mb-3" role="status" aria-live="polite"><div class="small fw-semibold mb-2">${progresso}</div><div class="progress portal-progress" role="progressbar" aria-label="Processamento em andamento"><div class="progress-bar progress-bar-striped progress-bar-animated"></div></div></div>` : ''}
-      ${layoutCliente === '1' ? `<div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado — Padrão</div><div>EAN | QTD | OLHO | PACIENTE | REFERENCIA</div><div class="text-muted">EAN e QTD são obrigatórios. A consolidação considera EAN, OLHO, PACIENTE e REFERENCIA.</div></div>` : `<div class="alert alert-warning small">Layout ${layoutCliente ? escapeHtml(layoutCliente) : 'não informado'} ainda não disponível para importação.</div>`}
+      ${layoutCliente === '1' ? `<div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado — Padrão</div><div>EAN | QTD | OLHO | PACIENTE | REFERENCIA | PRODUTO</div><div class="text-muted">EAN e QTD são obrigatórios. A consolidação considera EAN, OLHO, PACIENTE e REFERENCIA.</div></div>` : `<div class="alert alert-warning small">Layout ${layoutCliente ? escapeHtml(layoutCliente) : 'não informado'} ainda não disponível para importação.</div>`}
       ${!ENVIO_LAYOUT_HABILITADO ? '<div class="alert alert-info small">Homologação da importação: a geração de pedidos está indisponível até a adequação do back-end.</div>' : ''}
       <div class="mb-3">
         <label for="arquivoPlanilha" class="form-label fw-semibold">Arquivo da planilha</label>
@@ -61,7 +61,7 @@ function telaImportacao() {
 function renderResultadoImportacao() {
   const imp = estado.importacao;
   const resumo = `<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Itens após consolidação</div><div class="fs-4 fw-bold">${imp.itens.length}</div></div></div><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Inconsistências</div><div class="fs-4 fw-bold ${imp.erros.length ? 'text-danger' : 'text-success'}">${imp.erros.length}</div>${imp.erros.length ? `<button class="btn btn-sm btn-outline-danger mt-2" id="btnDetalhes" ${ocupado()?'disabled':''}>Ver detalhes</button>` : ''}</div></div></div>`;
-  const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>EAN</th><th class="text-end">QTD</th><th>OLHO</th><th>PACIENTE</th><th>REFERENCIA</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.ean)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td><td>${escapeHtml(item.olho)}</td><td>${escapeHtml(item.paciente)}</td><td>${escapeHtml(item.referencia)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>EAN</th><th class="text-end">QTD</th><th>OLHO</th><th>PACIENTE</th><th>REFERENCIA</th><th>PRODUTO</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.ean)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td><td>${escapeHtml(item.olho)}</td><td>${escapeHtml(item.paciente)}</td><td>${escapeHtml(item.referencia)}</td><td>${escapeHtml(item.produto)}</td></tr>`).join('')}</tbody></table></div>` : '';
   // Resultados em modal; acesso posterior aos detalhes, sem repetir alertas na página.
   const detalhes = imp.pedidoGerado || imp.envioIncerto ? `<button class="btn btn-sm btn-outline-secondary" id="btnResultado" ${ocupado()?'disabled':''}>Consultar resultado do envio</button>` : '';
   return resumo + tabela + detalhes;

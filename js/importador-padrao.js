@@ -1,12 +1,20 @@
 // Regras de negócio do modelo DEFAULT. Sem dependências de DOM ou SheetJS.
 export const COLUNAS_PADRAO = Object.freeze([
-    'EAN', 'QTD', 'OLHO', 'PACIENTE', 'REFERENCIA'
+    'EAN', 'QTD', 'OLHO', 'PACIENTE', 'REFERENCIA', 'PRODUTO'
 ]);
 
 const COLUNAS_OBRIGATORIAS = ['EAN', 'QTD'];
+// X e Y são reservadas à base auxiliar de consulta (índices iniciados em zero).
+const COLUNAS_AUXILIARES = new Set([23, 24]);
 
 function texto(valor) {
     return String(valor ?? '').trim();
+}
+
+function possuiDadosPedido(linha) {
+    return linha.some((celula, indice) =>
+        !COLUNAS_AUXILIARES.has(indice) && texto(celula) !== ''
+    );
 }
 
 function normalizarCabecalho(valor) {
@@ -58,7 +66,7 @@ export function interpretarLinhasPadrao(linhas, linhasBrutas = linhas) {
     const itens = new Map();
 
     if (!Array.isArray(linhas) || !linhas.length || linhas.every(
-        linha => !linha.some(celula => texto(celula) !== '')
+        linha => !possuiDadosPedido(linha)
     )) {
         return { itens: [], erros: ['A planilha está vazia.'] };
     }
@@ -67,6 +75,7 @@ export function interpretarLinhasPadrao(linhas, linhasBrutas = linhas) {
     const indices = new Map();
 
     for (let i = 0; i < cabecalho.length; i++) {
+        if (COLUNAS_AUXILIARES.has(i)) continue;
         const coluna = cabecalho[i];
         if (!coluna) continue;
 
@@ -89,7 +98,7 @@ export function interpretarLinhasPadrao(linhas, linhasBrutas = linhas) {
 
     for (let i = 1; i < linhas.length; i++) {
         const linha = linhas[i];
-        if (!linha.some(celula => texto(celula) !== '')) continue;
+        if (!possuiDadosPedido(linha)) continue;
 
         const bruto = linhasBrutas[i] ?? linha;
         const numeroLinha = i + 1;
@@ -99,10 +108,13 @@ export function interpretarLinhasPadrao(linhas, linhasBrutas = linhas) {
         const olho = ler('OLHO');
         const paciente = ler('PACIENTE');
         const referencia = ler('REFERENCIA');
+        const produto = ler('PRODUTO');
 
         let valida = true;
 
-        if (linha.some((celula, indice) => !cabecalho[indice] && texto(celula) !== '')) {
+        if (linha.some((celula, indice) =>
+            !COLUNAS_AUXILIARES.has(indice) && !cabecalho[indice] && texto(celula) !== ''
+        )) {
             erros.push(`Linha ${numeroLinha}: há dados em uma coluna sem cabeçalho.`);
             valida = false;
         }
@@ -130,8 +142,10 @@ export function interpretarLinhasPadrao(linhas, linhasBrutas = linhas) {
                 continue;
             }
             existente.quantidade = total;
+            // PRODUTO é informativo e não faz parte da chave de consolidação.
+            if (!existente.produto && produto) existente.produto = produto;
         } else {
-            itens.set(chave, { ean, quantidade, olho, paciente, referencia });
+            itens.set(chave, { ean, quantidade, olho, paciente, referencia, produto });
         }
     }
 
