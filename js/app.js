@@ -76,7 +76,11 @@ form.addEventListener('submit', async (event) => {
     // Preserva o contrato encontrado no Worker de 07/12; armazenamento é apenas de exibição.
     const codigoCliente = typeof dados.cliente === 'string' ? dados.cliente : '';
     if (!codigoCliente) throw new Error('Resposta de autenticação sem identificação do cliente.');
-    sessionStorage.setItem(CHAVE_CLIENTE, JSON.stringify({ id: codigoCliente, name: usuario.slice(0, 100) }));
+    sessionStorage.setItem(CHAVE_CLIENTE, JSON.stringify({
+      id: codigoCliente,
+      name: usuario.slice(0, 100),
+      layout: dados.layout
+    }));
     senhaInput.value = '';
     window.location.assign('pedidos.html');
   } catch (erro) {
