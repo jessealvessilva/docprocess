@@ -1,6 +1,6 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261218-04";
-// Homologacao da importacao: o contrato de envio ainda precisa ser adequado.
+const VERSAO_PEDIDOS = "20261224-01";
+// Habilitar após homologar o novo contrato no Worker e no Protheus.
 const ENVIO_LAYOUT_HABILITADO = false;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
@@ -155,11 +155,11 @@ function mostrarResultadoPedido() {
 }
 async function gerarPedido() {
   if (!ENVIO_LAYOUT_HABILITADO) return;
-  // Fluxo legado preservado; o payload precisa ser adequado antes de habilitar o envio.
+  // O layout é apenas uma declaração do front-end; a validação é feita no Protheus.
   const imp=estado.importacao;
   if (ocupado() || imp.envioIncerto || imp.pedidoGerado || !imp.processada || !imp.itens.length || imp.erros.length) return;
-  if (!imp.itens.every(item=>item.sku && Number.isFinite(item.quantidade) && item.quantidade>0)) {
-    await PortalModal.abrir({tipo:'erro',titulo:'Pedido inválido',texto:'Existem quantidades inválidas.'}); return;
+  if (!layoutCliente || !imp.itens.every(item=>typeof item.ean==='string' && item.ean.trim() && Number.isFinite(item.quantidade) && item.quantidade>0)) {
+    await PortalModal.abrir({tipo:'erro',titulo:'Pedido inválido',texto:'Confira o layout, o EAN e a quantidade dos itens.'}); return;
   }
   if (!(await confirmar('Confirmar inclusão do pedido','Confirma o envio do pedido ao Protheus?'))) return;
   if (ocupado() || imp !== estado.importacao || imp.pedidoGerado || imp.envioIncerto) return;
@@ -170,7 +170,12 @@ async function gerarPedido() {
   try {
     const resposta=await fetch(`${API_URL}${PEDIDOS_ENDPOINT}`,{
       method:'POST',mode:'cors',credentials:'include',headers:{'Content-Type':'application/json'},cache:'no-store',signal:controller.signal,
-      body:JSON.stringify({itens:imp.itens.map(({sku,quantidade})=>({sku,quantidade}))})
+      body:JSON.stringify({
+        layout: layoutCliente,
+        itens: imp.itens.map(({ean,quantidade,olho,paciente,referencia,produto})=>({
+          ean, quantidade, olho, paciente, referencia, produto
+        }))
+      })
     });
     if (resposta.status===401) {
       sessaoInvalida=true;
