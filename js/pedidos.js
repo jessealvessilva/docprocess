@@ -1,7 +1,7 @@
 // Importação de pedidos: página independente.
 const VERSAO_PEDIDOS = "20261224-01";
 // Habilitar após homologar o novo contrato no Worker e no Protheus.
-const ENVIO_LAYOUT_HABILITADO = false;
+const ENVIO_LAYOUT_HABILITADO = true;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
