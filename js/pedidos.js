@@ -1,5 +1,5 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261224-01";
+const VERSAO_PEDIDOS = "20261230-01";
 // Habilitar após homologar o novo contrato no Worker e no Protheus.
 const ENVIO_LAYOUT_HABILITADO = true;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
@@ -9,7 +9,7 @@ const LOGOUT_ENDPOINT = '/api/b2b/auth/logout';
 const CHAVE_CLIENTE = 'portalCliente';
 let enviandoPedido = false, lendoPlanilha = false, saindo = false, confirmando = false;
 let versaoImportacao = 0;
-const novaImportacao = () => ({ arquivo:null, itens:[], erros:[], processada:false, pedidoGerado:null, envioIncerto:false });
+const novaImportacao = () => ({ arquivo:null, itens:[], erros:[], processada:false, resultadoEnvio:null, envioIncerto:false });
 const estado = { cliente:null, importacao:novaImportacao() };
 try { estado.cliente = JSON.parse(sessionStorage.getItem(CHAVE_CLIENTE) || 'null'); } catch (_) {}
 // Layout local: orienta a importacao, mas nao autoriza operacoes no back-end.
@@ -34,7 +34,7 @@ function render() {
 function telaImportacao() {
   const imp = estado.importacao;
   const bloqueado = ocupado() ? 'disabled' : '';
-  const podeGerar = ENVIO_LAYOUT_HABILITADO && imp.processada && imp.itens.length > 0 && !imp.erros.length && !imp.pedidoGerado && !imp.envioIncerto && !ocupado();
+  const podeGerar = ENVIO_LAYOUT_HABILITADO && imp.processada && imp.itens.length > 0 && !imp.erros.length && !imp.envioIncerto && !ocupado();
   const progresso = enviandoPedido ? 'Gerando pedido de venda no Protheus. Aguarde a confirmação.' : lendoPlanilha ? 'Lendo e validando a planilha...' : saindo ? 'Encerrando a sessão...' : '';
   return `
     <div class="card card-consulta mb-3"><div class="card-body p-4" aria-busy="${!!progresso}">
@@ -42,7 +42,7 @@ function telaImportacao() {
         <div><h5 class="mb-1 fw-bold">Importar pedido</h5><div class="text-muted small">Selecione uma planilha conforme o layout do cliente.</div></div>
         <div class="portal-actions d-flex align-items-center flex-wrap gap-2">
           ${imp.arquivo ? `<button class="btn btn-outline-primary" id="btnNovaPlanilha" ${bloqueado}><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> Selecionar outra planilha</button>` : ''}
-          <button class="btn btn-success" id="btnGerarPedido" ${podeGerar ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> ${imp.pedidoGerado ? 'Pedido gerado' : enviandoPedido ? 'Enviando...' : 'Gerar pedido'}</button>
+          <button class="btn btn-success" id="btnGerarPedido" ${podeGerar ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> ${enviandoPedido ? 'Enviando...' : 'Gerar pedido'}</button>
           <button class="btn btn-outline-secondary" id="btnSair" ${bloqueado}><i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i> Sair</button>
         </div>
       </div>
@@ -63,7 +63,7 @@ function renderResultadoImportacao() {
   const resumo = `<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Itens após consolidação</div><div class="fs-4 fw-bold">${imp.itens.length}</div></div></div><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Inconsistências</div><div class="fs-4 fw-bold ${imp.erros.length ? 'text-danger' : 'text-success'}">${imp.erros.length}</div>${imp.erros.length ? `<button class="btn btn-sm btn-outline-danger mt-2" id="btnDetalhes" ${ocupado()?'disabled':''}>Ver detalhes</button>` : ''}</div></div></div>`;
   const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>EAN</th><th class="text-end">QTD</th><th>OLHO</th><th>PACIENTE</th><th>REFERENCIA</th><th>PRODUTO</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.ean)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td><td>${escapeHtml(item.olho)}</td><td>${escapeHtml(item.paciente)}</td><td>${escapeHtml(item.referencia)}</td><td>${escapeHtml(item.produto)}</td></tr>`).join('')}</tbody></table></div>` : '';
   // Resultados em modal; acesso posterior aos detalhes, sem repetir alertas na página.
-  const detalhes = imp.pedidoGerado || imp.envioIncerto ? `<button class="btn btn-sm btn-outline-secondary" id="btnResultado" ${ocupado()?'disabled':''}>Consultar resultado do envio</button>` : '';
+  const detalhes = imp.resultadoEnvio || imp.envioIncerto ? `<button class="btn btn-sm btn-outline-secondary" id="btnResultado" ${ocupado()?'disabled':''}>Consultar resultado do envio</button>` : '';
   return resumo + tabela + detalhes;
 }
 function bindTelaImportacao() {
@@ -131,39 +131,104 @@ async function processarPlanilha(arquivo) {
   }
   await mostrarResultadoImportacao();
 }
-// Contrato confirmado do Controller: { success: true, message: "...", numero: "..." }.
-function interpretarRetornoPedido(status, ok, dados) {
-  if (!ok) throw new Error('Falha HTTP '+status+' na inclusão do pedido.');
+// Contrato do Controller: success indica processamento; itens[].success indica gravação.
+function normalizarReferencia(valor) {
+  return String(valor ?? '').trim();
+}
+function interpretarRetornoPedido(status, ok, dados, itensEnviados) {
+  const invalido = motivo => new Error(motivo + ' (HTTP ' + status + ').');
   if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
-    throw new Error('O serviço retornou um JSON inesperado (HTTP '+status+').');
+    throw invalido('O serviço retornou um JSON inesperado');
   }
-  if (dados.success !== true) {
-    throw new Error('O retorno não contém success: true (HTTP '+status+').');
+  const mensagem = typeof dados.message === 'string' ? dados.message.trim() : '';
+  // Rejeição explícita anterior à gravação. Não interpretar erros de infraestrutura
+  // ou respostas contraditórias como garantia de que nada foi gravado.
+  if (dados.success === false && mensagem &&
+      (ok || status === 400 || status === 422) &&
+      (dados.itens === undefined || (Array.isArray(dados.itens) && !dados.itens.length))) {
+    return { tipo: 'validacao', mensagem, itens: [] };
   }
-  const numero = typeof dados.numero === 'string' ? dados.numero.trim() : '';
-  const mensagem = typeof dados.message === 'string' && dados.message.trim()
-    ? dados.message.trim() : 'Seu pedido de venda foi confirmado pelo serviço.';
-  return { id: numero || null, mensagem };
+  if (!ok) {
+    const detalhe = mensagem || (typeof dados.erro === 'string' ? dados.erro : '');
+    throw invalido('Falha na inclusão dos pedidos' + (detalhe ? ': ' + detalhe : ''));
+  }
+  if (dados.success !== true || !mensagem || !Array.isArray(dados.itens) || !dados.itens.length) {
+    throw invalido('O retorno não corresponde ao contrato de pedidos');
+  }
+  // Validar toda a resposta antes de remover qualquer item. Cada referência enviada
+  // deve aparecer exatamente uma vez, inclusive referência vazia, quando utilizada.
+  const esperadas = new Set(itensEnviados.map(item => normalizarReferencia(item.referencia)));
+  const recebidas = new Set();
+  const itens = dados.itens.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        typeof item.referencia !== 'string' || typeof item.pedido !== 'string' ||
+        typeof item.success !== 'boolean' || typeof item.message !== 'string' || !item.message.trim()) {
+      throw invalido('Resultado individual inválido');
+    }
+    const referencia = normalizarReferencia(item.referencia);
+    const pedido = item.pedido.trim();
+    if (!esperadas.has(referencia) || recebidas.has(referencia)) {
+      throw invalido('Referência inesperada ou repetida no retorno');
+    }
+    if (item.success ? !pedido : !!pedido) {
+      throw invalido('Resultado individual incompatível com o número do pedido');
+    }
+    recebidas.add(referencia);
+    return { referencia, pedido, success: item.success, message: item.message.trim() };
+  });
+  if (recebidas.size !== esperadas.size) {
+    throw invalido('O serviço não retornou todas as referências enviadas');
+  }
+  const gravados = itens.filter(item => item.success).length;
+  const tipo = gravados === itens.length ? 'total' : gravados ? 'parcial' : 'falha';
+  return { tipo, mensagem, itens };
+}
+function aplicarResultadoPedido(imp, resultado) {
+  imp.resultadoEnvio = resultado;
+  if (resultado.tipo === 'validacao') return;
+  const referenciasGravadas = new Set(resultado.itens.filter(item => item.success).map(item => item.referencia));
+  imp.itens = imp.itens.filter(item => !referenciasGravadas.has(normalizarReferencia(item.referencia)));
 }
 function mostrarResultadoPedido() {
   const imp = estado.importacao;
-  if (imp.pedidoGerado) {
-    if (imp.pedidoGerado.id) return PortalModal.abrir({tipo:'sucesso',titulo:'Pedido gerado com sucesso',texto:imp.pedidoGerado.mensagem || 'Seu pedido de venda foi confirmado pelo serviço.',numero:imp.pedidoGerado.id});
-    return PortalModal.abrir({tipo:'aviso',titulo:'Pedido criado — número indisponível',texto:'O serviço confirmou a inclusão, mas não retornou um número válido. Consulte o pedido no Protheus. Não envie a mesma planilha novamente.'});
+  if (imp.envioIncerto) {
+    return PortalModal.abrir({tipo:'aviso',titulo:'Resultado dos pedidos não confirmado',texto:imp.erroEnvio || 'Verifique no Protheus antes de enviar novamente.'});
   }
-  return PortalModal.abrir({tipo:'aviso',titulo:'Resultado do pedido não confirmado',texto:imp.erroEnvio || 'Verifique no Protheus antes de enviar novamente.'});
+  const resultado = imp.resultadoEnvio;
+  if (!resultado) return;
+  if (resultado.tipo === 'validacao') {
+    return PortalModal.abrir({tipo:'erro',titulo:'Não foi possível processar os pedidos',texto:resultado.mensagem});
+  }
+  const gravados = resultado.itens.filter(item => item.success).length;
+  const naoGravados = resultado.itens.length - gravados;
+  const texto = [
+    resultado.mensagem,
+    `Pedidos: ${resultado.itens.length} | Gravados: ${gravados} | Não gravados: ${naoGravados}`,
+    ...resultado.itens.map(item => {
+      const referencia = item.referencia || '(sem referência)';
+      return item.success
+        ? `${referencia} — Gravado: ${item.pedido}. ${item.message}`
+        : `${referencia} — Não gravado. ${item.message}`;
+    })
+  ].join('\n\n');
+  const apresentacao = {
+    total: {tipo:'sucesso',titulo:'Pedidos gravados com sucesso'},
+    parcial: {tipo:'aviso',titulo:'Processamento concluído parcialmente'},
+    falha: {tipo:'erro',titulo:'Nenhum pedido foi gravado'}
+  }[resultado.tipo];
+  return PortalModal.abrir({...apresentacao,texto});
 }
 async function gerarPedido() {
   if (!ENVIO_LAYOUT_HABILITADO) return;
   // O layout é apenas uma declaração do front-end; a validação é feita no Protheus.
   const imp=estado.importacao;
-  if (ocupado() || imp.envioIncerto || imp.pedidoGerado || !imp.processada || !imp.itens.length || imp.erros.length) return;
+  if (ocupado() || imp.envioIncerto || !imp.processada || !imp.itens.length || imp.erros.length) return;
   if (!layoutCliente || !imp.itens.every(item=>typeof item.ean==='string' && item.ean.trim() && Number.isFinite(item.quantidade) && item.quantidade>0)) {
     await PortalModal.abrir({tipo:'erro',titulo:'Pedido inválido',texto:'Confira o layout, o EAN e a quantidade dos itens.'}); return;
   }
   if (!(await confirmar('Confirmar inclusão do pedido','Confirma o envio do pedido ao Protheus?'))) return;
-  if (ocupado() || imp !== estado.importacao || imp.pedidoGerado || imp.envioIncerto) return;
-  enviandoPedido=true; imp.erroEnvio=null; render();
+  if (ocupado() || imp !== estado.importacao || imp.envioIncerto) return;
+  enviandoPedido=true; imp.erroEnvio=null; imp.resultadoEnvio=null; render();
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),60000);
   let sessaoInvalida=false;
@@ -185,8 +250,8 @@ async function gerarPedido() {
     let dados;
     try { dados = await resposta.json(); }
     catch (_) { throw new Error('O serviço não retornou um JSON legível (HTTP '+resposta.status+').'); }
-    const resultado = interpretarRetornoPedido(resposta.status, resposta.ok, dados);
-    imp.pedidoGerado={id:resultado.id,mensagem:resultado.mensagem,itens:imp.itens.length};
+    const resultado = interpretarRetornoPedido(resposta.status, resposta.ok, dados, imp.itens);
+    aplicarResultadoPedido(imp, resultado);
   } catch (erro) {
     // Nunca repetir automaticamente: o ERP pode ter gravado antes da falha.
     imp.envioIncerto=true;
@@ -197,12 +262,8 @@ async function gerarPedido() {
     render();
   }
   await mostrarResultadoPedido();
-  // A modal resolve somente após hidden.bs.modal (OK, X, Esc ou clique externo).
-  // Limpar apenas a importação confirmada com número de pedido válido.
-  // Em caso de resultado incerto ou número indisponível, preservar a conferência.
-  if (imp.pedidoGerado?.id && estado.importacao === imp) {
-    await limparImportacao();
-  }
+  // No sucesso total, todos os itens foram removidos. O último resultado permanece
+  // consultável até selecionar outra planilha; em falhas, somente os pendentes ficam.
   if (sessaoInvalida) window.location.replace('index.html');
 }
 async function sair() {
