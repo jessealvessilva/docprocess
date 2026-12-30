@@ -1,7 +1,9 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261230-01";
+const VERSAO_PEDIDOS = "20261230-03";
 // Habilitar após homologar o novo contrato no Worker e no Protheus.
 const ENVIO_LAYOUT_HABILITADO = true;
+// Layout 2: homologar o envio sem OLHO e PACIENTE no Protheus.
+const ENVIO_CUSTOMIZADO_HABILITADO = true;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
@@ -19,6 +21,7 @@ const layoutCliente = typeof estado.cliente?.layout === 'string' && estado.clien
 if (estado.cliente) console.info('[LAYOUT] Modelo do cliente:', layoutCliente);
 // Apenas navegação: autorização real no Worker/Protheus.
 if (!estado.cliente) window.location.replace('index.html');
+const envioPermitido = () => ENVIO_LAYOUT_HABILITADO && (layoutCliente === '1' || (layoutCliente === '2' && ENVIO_CUSTOMIZADO_HABILITADO));
 const ocupado = () => enviandoPedido || lendoPlanilha || saindo || confirmando;
 function escapeHtml(valor) {
   return String(valor ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
@@ -34,7 +37,7 @@ function render() {
 function telaImportacao() {
   const imp = estado.importacao;
   const bloqueado = ocupado() ? 'disabled' : '';
-  const podeGerar = ENVIO_LAYOUT_HABILITADO && imp.processada && imp.itens.length > 0 && !imp.erros.length && !imp.envioIncerto && !ocupado();
+  const podeGerar = envioPermitido() && imp.processada && imp.itens.length > 0 && !imp.erros.length && !imp.envioIncerto && !ocupado();
   const progresso = enviandoPedido ? 'Gerando pedido de venda no Protheus. Aguarde a confirmação.' : lendoPlanilha ? 'Lendo e validando a planilha...' : saindo ? 'Encerrando a sessão...' : '';
   return `
     <div class="card card-consulta mb-3"><div class="card-body p-4" aria-busy="${!!progresso}">
@@ -47,7 +50,8 @@ function telaImportacao() {
         </div>
       </div>
       ${progresso ? `<div class="border rounded-3 p-3 mb-3" role="status" aria-live="polite"><div class="small fw-semibold mb-2">${progresso}</div><div class="progress portal-progress" role="progressbar" aria-label="Processamento em andamento"><div class="progress-bar progress-bar-striped progress-bar-animated"></div></div></div>` : ''}
-      ${layoutCliente === '1' ? `<div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado — Padrão</div><div>EAN | QTD | OLHO | PACIENTE | REFERENCIA | PRODUTO</div><div class="text-muted">EAN e QTD são obrigatórios. A consolidação considera EAN, OLHO, PACIENTE e REFERENCIA.</div></div>` : `<div class="alert alert-warning small">Layout ${layoutCliente ? escapeHtml(layoutCliente) : 'não informado'} ainda não disponível para importação.</div>`}
+      ${layoutCliente === '1' ? `<div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado — Padrão</div><div>EAN | QTD | OLHO | PACIENTE | REFERENCIA | PRODUTO</div><div class="text-muted">EAN e QTD são obrigatórios. A consolidação considera EAN, OLHO, PACIENTE e REFERENCIA.</div></div>` : layoutCliente === '2' ? `<div class="alert alert-light border small"><div class="fw-semibold mb-1">Formato esperado — Customizado</div><div>Documento de compras | Nº EAN/UPC | Qtd.do pedido</div><div class="text-muted">Colunas A, H e I obrigatórias. A consolidação será realizada no Protheus.</div></div>` : `<div class="alert alert-warning small">Layout ${layoutCliente ? escapeHtml(layoutCliente) : 'não informado'} ainda não disponível para importação.</div>`}
+      ${layoutCliente === '2' && !ENVIO_CUSTOMIZADO_HABILITADO ? '<div class="alert alert-info small">Homologação do layout customizado: importação disponível. Envio ao Protheus desabilitado.</div>' : ''}
       ${!ENVIO_LAYOUT_HABILITADO ? '<div class="alert alert-info small">Homologação da importação: a geração de pedidos está indisponível até a adequação do back-end.</div>' : ''}
       <div class="mb-3">
         <label for="arquivoPlanilha" class="form-label fw-semibold">Arquivo da planilha</label>
@@ -60,8 +64,8 @@ function telaImportacao() {
 }
 function renderResultadoImportacao() {
   const imp = estado.importacao;
-  const resumo = `<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Itens após consolidação</div><div class="fs-4 fw-bold">${imp.itens.length}</div></div></div><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Inconsistências</div><div class="fs-4 fw-bold ${imp.erros.length ? 'text-danger' : 'text-success'}">${imp.erros.length}</div>${imp.erros.length ? `<button class="btn btn-sm btn-outline-danger mt-2" id="btnDetalhes" ${ocupado()?'disabled':''}>Ver detalhes</button>` : ''}</div></div></div>`;
-  const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>EAN</th><th class="text-end">QTD</th><th>OLHO</th><th>PACIENTE</th><th>REFERENCIA</th><th>PRODUTO</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.ean)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td><td>${escapeHtml(item.olho)}</td><td>${escapeHtml(item.paciente)}</td><td>${escapeHtml(item.referencia)}</td><td>${escapeHtml(item.produto)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const resumo = `<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">${layoutCliente === '2' ? 'Itens importados' : 'Itens após consolidação'}</div><div class="fs-4 fw-bold">${imp.itens.length}</div></div></div><div class="col-6"><div class="border rounded-3 p-3 h-100"><div class="text-muted small">Inconsistências</div><div class="fs-4 fw-bold ${imp.erros.length ? 'text-danger' : 'text-success'}">${imp.erros.length}</div>${imp.erros.length ? `<button class="btn btn-sm btn-outline-danger mt-2" id="btnDetalhes" ${ocupado()?'disabled':''}>Ver detalhes</button>` : ''}</div></div></div>`;
+  const tabela = imp.itens.length ? `<div class="table-responsive tabela-itens-scroll mb-3" role="region" aria-label="Itens importados da planilha" tabindex="0"><table class="table table-sm table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>EAN</th><th class="text-end">QTD</th>${layoutCliente === '2' ? '' : '<th>OLHO</th><th>PACIENTE</th>'}<th>REFERENCIA</th><th>PRODUTO</th></tr></thead><tbody>${imp.itens.map(item=>`<tr><td class="fw-semibold">${escapeHtml(item.ean)}</td><td class="text-end">${formatarQuantidade(item.quantidade)}</td>${layoutCliente === '2' ? '' : `<td>${escapeHtml(item.olho)}</td><td>${escapeHtml(item.paciente)}</td>`}<td>${escapeHtml(item.referencia)}</td><td>${escapeHtml(item.produto)}</td></tr>`).join('')}</tbody></table></div>` : '';
   // Resultados em modal; acesso posterior aos detalhes, sem repetir alertas na página.
   const detalhes = imp.resultadoEnvio || imp.envioIncerto ? `<button class="btn btn-sm btn-outline-secondary" id="btnResultado" ${ocupado()?'disabled':''}>Consultar resultado do envio</button>` : '';
   return resumo + tabela + detalhes;
@@ -107,7 +111,7 @@ async function limparImportacao() {
 function mostrarResultadoImportacao() {
   const imp = estado.importacao;
   const erros = imp.erros;
-  return PortalModal.abrir(erros.length ? {tipo:'erro',titulo:'Inconsistências na planilha',texto:erros.join('\n')} : {tipo:'sucesso',titulo:'Planilha importada',texto:`Planilha lida sem inconsistências. ${imp.itens.length} item(ns) após consolidação.`});
+  return PortalModal.abrir(erros.length ? {tipo:'erro',titulo:'Inconsistências na planilha',texto:erros.join('\n')} : {tipo:'sucesso',titulo:'Planilha importada',texto:`Planilha lida sem inconsistências. ${imp.itens.length} item(ns) ${layoutCliente === '2' ? 'importado(s), sem consolidação' : 'após consolidação'}.`});
 }
 async function processarPlanilha(arquivo) {
   if (ocupado()) return;
@@ -117,7 +121,7 @@ async function processarPlanilha(arquivo) {
   render();
   try {
     if (!layoutCliente) throw new Error('Layout do cliente não informado. Entre novamente ou consulte o suporte.');
-    const { importarPlanilha } = await import('./importador.js');
+    const { importarPlanilha } = await import('./importador.js?v=20261230-03');
     const resultado = await importarPlanilha(arquivo, layoutCliente, globalThis.XLSX);
     if (versaoAtual !== versaoImportacao) return;
     if (!resultado.itens.length && !resultado.erros.length) resultado.erros.push('Nenhum produto válido foi encontrado na planilha.');
@@ -219,12 +223,12 @@ function mostrarResultadoPedido() {
   return PortalModal.abrir({...apresentacao,texto});
 }
 async function gerarPedido() {
-  if (!ENVIO_LAYOUT_HABILITADO) return;
+  if (!envioPermitido()) return;
   // O layout é apenas uma declaração do front-end; a validação é feita no Protheus.
   const imp=estado.importacao;
   if (ocupado() || imp.envioIncerto || !imp.processada || !imp.itens.length || imp.erros.length) return;
-  if (!layoutCliente || !imp.itens.every(item=>typeof item.ean==='string' && item.ean.trim() && Number.isFinite(item.quantidade) && item.quantidade>0)) {
-    await PortalModal.abrir({tipo:'erro',titulo:'Pedido inválido',texto:'Confira o layout, o EAN e a quantidade dos itens.'}); return;
+  if (!layoutCliente || !imp.itens.every(item=>typeof item.ean==='string' && item.ean.trim() && Number.isFinite(item.quantidade) && item.quantidade>0 && (layoutCliente !== '2' || (typeof item.referencia === 'string' && item.referencia.trim())))) {
+    await PortalModal.abrir({tipo:'erro',titulo:'Pedido inválido',texto:'Confira o layout, o EAN, a quantidade e os campos obrigatórios dos itens.'}); return;
   }
   if (!(await confirmar('Confirmar inclusão do pedido','Confirma o envio do pedido ao Protheus?'))) return;
   if (ocupado() || imp !== estado.importacao || imp.envioIncerto) return;
@@ -237,9 +241,11 @@ async function gerarPedido() {
       method:'POST',mode:'cors',credentials:'include',headers:{'Content-Type':'application/json'},cache:'no-store',signal:controller.signal,
       body:JSON.stringify({
         layout: layoutCliente,
-        itens: imp.itens.map(({ean,quantidade,olho,paciente,referencia,produto})=>({
-          ean, quantidade, olho, paciente, referencia, produto
-        }))
+        itens: imp.itens.map(({ean,quantidade,olho,paciente,referencia,produto})=>
+          layoutCliente === '2'
+            ? {ean, quantidade, referencia, produto}
+            : {ean, quantidade, olho, paciente, referencia, produto}
+        )
       })
     });
     if (resposta.status===401) {

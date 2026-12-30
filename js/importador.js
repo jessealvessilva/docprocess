@@ -1,10 +1,13 @@
 // Fachada de importação: operações comuns a todos os modelos de planilha.
 // A biblioteca SheetJS (XLSX) deve ser carregada pela página.
 import { importadorPadrao } from './importador-padrao.js';
+import { importadorCustomizado } from './importador-customizado.js?v=20261230-03';
 
 const modelos = new Map([
     ['1', importadorPadrao],
-    [importadorPadrao.modelo, importadorPadrao]
+    [importadorPadrao.modelo, importadorPadrao],
+    ['2', importadorCustomizado],
+    [importadorCustomizado.modelo, importadorCustomizado]
 ]);
 
 const EXTENSOES = new Set(['xlsx', 'xls', 'csv']);
