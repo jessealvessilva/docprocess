@@ -160,14 +160,25 @@ export default {
         if (!session) return reply(json({ erro: 'Sessão inválida ou expirada' }, 401));
         if (await limited(env, request, 'pedidos')) return reply(json({ erro: 'Muitas tentativas' }, 429));
         const input = await readJson(request); if (input.error) return reply(input.error);
-        const itens = input.value.itens;
-        if (!Array.isArray(itens) || !itens.length || itens.some(item =>
-          !item || typeof item.sku !== 'string' || !item.sku.trim() ||
-          !Number.isFinite(item.quantidade) || item.quantidade <= 0)) {
-          return reply(json({ erro: 'Informe itens com SKU e quantidade positiva' }, 400));
+        const { layout, itens } = input.value;
+        if (typeof layout !== 'string' || !layout.trim() || layout.length > 32) {
+          return reply(json({ erro: 'Informe o layout do pedido' }, 400));
         }
-        // Contrato de integração: identidade assinada, nunca recebida do navegador.
-        const body = { clienteId: session.sub, itens: itens.map(item => ({ sku: item.sku.trim(), quantidade: item.quantidade })) };
+        const camposOpcionais = ['olho', 'paciente', 'referencia', 'produto'];
+        if (!Array.isArray(itens) || !itens.length || itens.some(item =>
+          !item || typeof item.ean !== 'string' || !item.ean.trim() ||
+          !Number.isFinite(item.quantidade) || item.quantidade <= 0 ||
+          camposOpcionais.some(campo => item[campo] !== undefined && typeof item[campo] !== 'string'))) {
+          return reply(json({ erro: 'Informe itens com EAN e quantidade positiva' }, 400));
+        }
+        // A identidade vem da sessão assinada; o layout declarado será validado pelo Protheus.
+        const body = {
+          clienteId: session.sub,
+          layout: layout.trim(),
+          itens: itens.map(({ ean, quantidade, olho = '', paciente = '', referencia = '', produto = '' }) => ({
+            ean: ean.trim(), quantidade, olho, paciente, referencia, produto
+          }))
+        };
         const res = await callProtheus(env, env.PROTHEUS_PEDIDOS_PATH || '/rest/api/b2b/pedidos', body, 'POST', false);
         console.log('[PEDIDOS] Status Protheus:', res.status, 'requestId:', id);
         if (!res.ok) return reply(backendError(res.status));
@@ -192,7 +203,7 @@ export default {
       const signed = await signSession({ v: 1, sub, iat: now, exp: now + ttl }, env.SESSION_SECRET);
       // Layout informado pelo Protheus; nao altera a autenticacao se estiver ausente.
       const layout = data?.cliente?.layout;
-	  return reply(json({ authenticated: true, cliente: sub, layout: typeof layout === 'string' && layout.trim() ? layout : undefined }, 200, { 'Set-Cookie': cookieHeader(signed, ttl) }));
+      return reply(json({ authenticated: true, cliente: sub, layout: typeof layout === 'string' && layout.trim() ? layout : undefined }, 200, { 'Set-Cookie': cookieHeader(signed, ttl) }));
     } catch (e) { console.error('b2b-worker-error', { requestId: id, message: String(e?.message || 'unknown').slice(0, 160) }); return reply(json({ erro: 'Falha ao processar solicitação', requestId: id }, 502)); }
   }
 };
