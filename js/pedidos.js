@@ -1,11 +1,12 @@
 // Importação de pedidos: página independente.
-const VERSAO_PEDIDOS = "20261230-03";
+const VERSAO_PEDIDOS = "20261231-01";
 // Habilitar após homologar o novo contrato no Worker e no Protheus.
 const ENVIO_LAYOUT_HABILITADO = true;
 // Layout 2: homologar o envio sem OLHO e PACIENTE no Protheus.
 const ENVIO_CUSTOMIZADO_HABILITADO = true;
 console.info("[Miniportal] pedidos.js versão " + VERSAO_PEDIDOS);
 const API_URL = 'https://purple-resonance-193c.raspy-pond-9283.workers.dev';
+const PEDIDOS_TIMEOUT_MS = 180000;
 const PEDIDOS_ENDPOINT = '/api/b2b/pedidos';
 const LOGOUT_ENDPOINT = '/api/b2b/auth/logout';
 const CHAVE_CLIENTE = 'portalCliente';
@@ -234,7 +235,7 @@ async function gerarPedido() {
   if (ocupado() || imp !== estado.importacao || imp.envioIncerto) return;
   enviandoPedido=true; imp.erroEnvio=null; imp.resultadoEnvio=null; render();
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),60000);
+  const timeout=setTimeout(()=>controller.abort(),PEDIDOS_TIMEOUT_MS);
   let sessaoInvalida=false;
   try {
     const resposta=await fetch(`${API_URL}${PEDIDOS_ENDPOINT}`,{
@@ -253,9 +254,12 @@ async function gerarPedido() {
       sessionStorage.removeItem(CHAVE_CLIENTE);
       throw new Error('Sessão não autorizada. Entre novamente.');
     }
+    if (resposta.status === 504 || resposta.status === 524) {
+      throw new Error('Tempo de resposta do serviço excedido (HTTP '+resposta.status+').');
+    }
     let dados;
     try { dados = await resposta.json(); }
-    catch (_) { throw new Error('O serviço não retornou um JSON legível (HTTP '+resposta.status+').'); }
+    catch (erroLeitura) { if (erroLeitura.name === 'AbortError') throw erroLeitura; throw new Error('O serviço não retornou um JSON legível (HTTP '+resposta.status+').'); }
     const resultado = interpretarRetornoPedido(resposta.status, resposta.ok, dados, imp.itens);
     aplicarResultadoPedido(imp, resultado);
   } catch (erro) {
